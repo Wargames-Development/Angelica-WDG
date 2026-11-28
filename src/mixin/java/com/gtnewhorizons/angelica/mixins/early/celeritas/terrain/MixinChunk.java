@@ -46,6 +46,19 @@ public abstract class MixinChunk implements IChunkTileEntityMapHolder {
     @Unique private long angelica$biomeHash;
     @Unique private boolean angelica$biomeHashValid;
 
+    @Redirect(method = "generateHeightMap", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/world/chunk/Chunk;getBlock(III)Lnet/minecraft/block/Block;"), require = 0)
+    private Block angelica$skipUnusedHeightMapLookup(Chunk chunk, int x, int y, int z) {
+        if (chunk.worldObj.isRemote && chunk.getClass() == Chunk.class
+            && !ModStatus.isCubicChunksLoaded && !ModStatus.isChunkAPILoaded
+            && !ModStatus.isNEIDLoaded && !ModStatus.isEIDLoaded) {
+            // Vanilla discards this local. Forge's following opacity call still does
+            // its own block lookup and queries the block with full world context.
+            return null;
+        }
+        return chunk.getBlock(x, y, z);
+    }
+
     @Inject(method = "<init>", at = @At("TAIL"))
     private void angelica$wrapTEMapIfNeeded(CallbackInfo ci) {
         // Wrap the cubic chunks map, since it uses a custom map
