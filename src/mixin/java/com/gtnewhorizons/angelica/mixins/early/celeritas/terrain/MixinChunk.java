@@ -26,6 +26,7 @@ import com.gtnewhorizons.angelica.compat.ModStatus;
 import com.gtnewhorizons.angelica.event.ChunkBiomeDataChangedEvent;
 import com.gtnewhorizons.angelica.mixins.interfaces.IChunkTileEntityMapHolder;
 import com.gtnewhorizons.angelica.rendering.RenderThreadContext;
+import com.gtnewhorizons.angelica.rendering.celeritas.world.SectionBlockScan;
 import com.gtnewhorizons.angelica.rendering.celeritas.world.WorldSlice;
 import com.gtnewhorizons.angelica.utils.AwaitingDescriptor;
 import com.gtnewhorizons.angelica.utils.ConcurrentTileEntityMap;
@@ -127,7 +128,7 @@ public abstract class MixinChunk implements IChunkTileEntityMapHolder {
         if (primaryBitMask == 0) return;
         final ConcurrentTileEntityMap tileEntities = (ConcurrentTileEntityMap) this.chunkTileEntityMap;
         tileEntities.writeLock();
-        try {
+        try (SectionBlockScan scan = SectionBlockScan.acquire()) {
             final boolean hasExistingTEs = !tileEntities.isEmpty();
 
             for (int sectionY = 0; sectionY < this.storageArrays.length; sectionY++) {
@@ -138,33 +139,34 @@ public abstract class MixinChunk implements IChunkTileEntityMapHolder {
                 // Raw IDs are safe for vanilla storage. Keep virtual lookups for custom sections.
                 final boolean vanillaStorage = section.getClass() == ExtendedBlockStorage.class;
                 if (vanillaStorage && section.isEmpty()) continue;
-                final boolean rawIds = vanillaStorage && !ModStatus.isNEIDLoaded && !ModStatus.isEIDLoaded;
+                final boolean rawIds = vanillaStorage && !ModStatus.isNEIDLoaded && !ModStatus.isEIDLoaded
+                    && !ModStatus.isMetadataExtended && !ModStatus.isCubicChunksLoaded && !ModStatus.isChunkAPILoaded;
                 final byte[] lowIds = rawIds ? section.getBlockLSBArray() : null;
                 final NibbleArray highIds = rawIds ? section.getBlockMSBArray() : null;
+                final NibbleArray metadata = rawIds ? section.getMetadataArray() : null;
+                final boolean usePalette = lowIds != null && lowIds.length == 4096 && SectionBlockScan.isSectionArray(metadata)
+                    && (highIds == null || SectionBlockScan.isSectionArray(highIds));
+                if (usePalette) scan.beginTileEntities(highIds);
 
                 final int baseY = sectionY << 4;
-                int previousId = -1;
-                Block previousBlock = null;
                 for (int index = 0; index < 4096; index++) {
                     final int x = index & 15;
                     final int z = (index >> 4) & 15;
                     final int y = index >> 8;
                     final Block block;
-                    if (lowIds == null) {
-                        block = section.getBlockByExtId(x, y, z);
-                    } else {
-                        int id = lowIds[index] & 255;
-                        if (highIds != null) id |= highIds.get(x, y, z) << 8;
+                    final int meta;
+                    if (usePalette) {
+                        final int id = SectionBlockScan.idAt(lowIds, highIds, index);
                         if (id == 0) continue;
-                        if (id != previousId) {
-                            previousId = id;
-                            previousBlock = Block.getBlockById(id);
-                        }
-                        block = previousBlock;
+                        meta = SectionBlockScan.nibbleAt(metadata, index);
+                        block = scan.tileEntityBlock(id, meta);
+                        if (block == null) continue;
+                    } else {
+                        block = section.getBlockByExtId(x, y, z);
+                        if (block == null) continue;
+                        meta = section.getExtBlockMetadata(x, y, z);
+                        if (!block.hasTileEntity(meta)) continue;
                     }
-                    if (block == null) continue;
-                    final int meta = section.getExtBlockMetadata(x, y, z);
-                    if (!block.hasTileEntity(meta)) continue;
                     final int worldY = baseY + y;
                     if (hasExistingTEs) {
                         final ChunkPosition pos = new ChunkPosition(x, worldY, z);
