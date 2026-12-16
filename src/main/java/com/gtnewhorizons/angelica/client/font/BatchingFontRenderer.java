@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableSet;
 import com.gtnewhorizon.gtnhlib.bytebuf.MemoryStack;
 import com.gtnewhorizon.gtnhlib.client.renderer.vao.IndexBuffer;
 import com.gtnewhorizon.gtnhlib.util.font.GlyphReplacements;
+import com.gtnewhorizons.angelica.AngelicaMod;
 import com.gtnewhorizons.angelica.config.AngelicaConfig;
 import com.gtnewhorizons.angelica.config.FontConfig;
 import com.gtnewhorizons.angelica.glsm.GLStateManager;
@@ -529,6 +530,20 @@ public class BatchingFontRenderer {
         }
         deferredSegmentPool.addAll(batchSegments);
         batchSegments.clear();
+    }
+
+    private boolean warnedAboutOpenBatch;
+
+    // No HUD or sign batch may span game loops. One missed endBatch otherwise
+    // leaves every subsequent drawString nested, so it never submits its glyphs.
+    public void discardUnfinishedBatch() {
+        if (batchDepth == 0) return;
+        if (!warnedAboutOpenBatch) {
+            AngelicaMod.LOGGER.warn("Discarding unfinished font batch at frame start (depth {})", batchDepth);
+            warnedAboutOpenBatch = true;
+        }
+        batchDepth = 0;
+        truncateBatchToWatermark();
     }
 
     public void endBatch() {
@@ -1258,10 +1273,10 @@ public class BatchingFontRenderer {
         FontProviderMC.get(this.isSGA).locationFontTexture = this.locationFontTexture;
 
         this.beginBatch();
-        this.captureLightmapState();
-        this.lightingFactorActive = isWorldSpaceText() && FFPVertexLighting.modulatesVertexColor(this.lightingFactor);
         float curX = anchorX;
         try {
+            this.captureLightmapState();
+            this.lightingFactorActive = isWorldSpaceText() && FFPVertexLighting.modulatesVertexColor(this.lightingFactor);
             final int totalStringLength = string.length();
             stringOffset = MathHelper.clamp_int(stringOffset, 0, totalStringLength);
             stringLength = MathHelper.clamp_int(stringLength, 0, totalStringLength - stringOffset);

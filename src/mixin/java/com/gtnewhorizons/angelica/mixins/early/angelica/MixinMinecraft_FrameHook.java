@@ -1,6 +1,8 @@
 package com.gtnewhorizons.angelica.mixins.early.angelica;
 
+import com.gtnewhorizons.angelica.client.font.BatchingFontRenderer;
 import com.gtnewhorizons.angelica.glsm.hooks.FrameHooks;
+import com.gtnewhorizons.angelica.mixins.interfaces.FontRendererAccessor;
 import com.gtnewhorizons.angelica.rendering.culling.GpuCulling;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,6 +25,10 @@ public class MixinMinecraft_FrameHook {
     @Inject(method = "runGameLoop", at = @At("HEAD"))
     private void angelica$bootstrapFirstFrame(CallbackInfo ci) {
         FrameHooks.bootstrapFirstFrame();
+        if (Minecraft.getMinecraft().fontRenderer instanceof FontRendererAccessor font) {
+            BatchingFontRenderer batcher = font.angelica$getBatcher();
+            if (batcher != null) batcher.discardUnfinishedBatch();
+        }
     }
 
     @Inject(method = "func_147120_f"/*resetSize*/, at = @At("HEAD"))
