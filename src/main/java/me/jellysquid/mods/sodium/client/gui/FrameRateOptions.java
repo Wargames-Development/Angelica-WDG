@@ -43,7 +43,7 @@ public record FrameRateOptions(Option<VSyncMode> vsync, Option<Integer> maxFrame
         final OptionImpl<GameSettings, Integer> maxFramerate = OptionImpl.createBuilder(int.class, vanillaOpts)
             .setName(I18n.format("options.framerateLimit"))
             .setTooltip(I18n.format("sodium.options.fps_limit.tooltip"))
-            .setControl(option -> new SliderControl(option, MIN_FRAMERATE, MAX_FRAMERATE, 1, ControlValueFormatter.fpsLimit()))
+            .setControl(option -> new SliderControl(option, MIN_FRAMERATE, MAX_FRAMERATE, 5, ControlValueFormatter.fpsLimit()))
             .setBinding((opts, value) -> opts.limitFramerate = value, opts -> opts.limitFramerate)
             .build();
 
